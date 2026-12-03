@@ -20,6 +20,23 @@ Phase 1 establishes:
 Database schema, e-commerce tools, Gemini integration, evaluation metrics, and
 the Streamlit dashboard are intentionally deferred to later phases.
 
+## Phase 2: SQLite schema and synthetic data
+
+Phase 2 adds:
+
+- A normalized SQLite schema for products, orders, and order items.
+- Deterministic synthetic catalogue and order fixtures.
+- Foreign-key enforcement and database constraints.
+- Database snapshots for comparing state before and after an operation.
+
+Create the local seeded database with:
+
+```powershell
+uv run python -m agenteval.data.seed
+```
+
+The default database location is `data/agenteval.db`. It is ignored by Git.
+
 ## Setup with `uv`
 
 Install `uv`, then create the virtual environment and install development
