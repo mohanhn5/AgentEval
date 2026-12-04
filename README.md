@@ -37,6 +37,19 @@ uv run python -m agenteval.data.seed
 
 The default database location is `data/agenteval.db`. It is ignored by Git.
 
+## Phase 3: e-commerce tools
+
+Phase 3 adds four deterministic, database-backed tools:
+
+- `get_order_status`
+- `check_product_availability`
+- `get_product_details`
+- `cancel_order`
+
+Each tool returns a structured result with either `success: true` or a stable
+error code. The registry provides the dispatch boundary that the Gemini agent
+will use in Phase 4. Tools can be tested without an API key or network access.
+
 ## Setup with `uv`
 
 Install `uv`, then create the virtual environment and install development
