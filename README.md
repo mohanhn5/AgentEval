@@ -50,6 +50,30 @@ Each tool returns a structured result with either `success: true` or a stable
 error code. The registry provides the dispatch boundary that the Gemini agent
 will use in Phase 4. Tools can be tested without an API key or network access.
 
+## Phase 4: Gemini agent runner
+
+Phase 4 adds the Gemini tool-calling loop. The runner sends Gemini the four
+function declarations, dispatches model-selected calls through the tool
+registry, returns tool results to the model, and stops when Gemini produces a
+final answer. It also enforces a maximum step count and can be tested with a
+fake model client without making API requests.
+
+Run the agent from Python only after setting `GEMINI_API_KEY` in `.env`:
+
+```python
+from agenteval.agent.client import GeminiClient
+from agenteval.agent.runner import GeminiAgent
+from agenteval.config import get_settings
+from agenteval.data.database import get_connection
+
+settings = get_settings()
+db = get_connection(settings.database_path)
+agent = GeminiAgent(db, GeminiClient())
+result = agent.run("What is the status of order ORD-1001?")
+print(result.final_answer)
+db.close()
+```
+
 ## Setup with `uv`
 
 Install `uv`, then create the virtual environment and install development

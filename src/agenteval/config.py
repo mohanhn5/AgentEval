@@ -8,8 +8,10 @@ can be imported safely by tests and command-line tools.
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+DEFAULT_GEMINI_MODEL = "gemini-3.8-flash"
 
 
 class Settings(BaseSettings):
@@ -21,8 +23,16 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",
     )
+    gemini_model: str = DEFAULT_GEMINI_MODEL
 
-    gemini_api_key: str = Field(default="", repr=False)
+    gemini_api_key: str = Field(
+        default="",
+        repr=False,
+        validation_alias=AliasChoices(
+            "GEMINI_API_KEY",
+            "AGENTEVAL_GEMINI_API_KEY",
+        ),
+    )
     database_path: Path = Path("data/agenteval.db")
     log_level: str = "INFO"
 
