@@ -58,6 +58,13 @@ registry, returns tool results to the model, and stops when Gemini produces a
 final answer. It also enforces a maximum step count and can be tested with a
 fake model client without making API requests.
 
+## Phase 5: execution tracing and observability
+
+Phase 5 attaches an `ExecutionTrace` to every agent run. It records run
+lifecycle events, model requests and responses, selected tools, tool latency,
+total latency, errors, and token usage. The trace can be converted to
+JSON-friendly data for the future evaluation dashboard.
+
 Run the agent from Python only after setting `GEMINI_API_KEY` in `.env`:
 
 ```python

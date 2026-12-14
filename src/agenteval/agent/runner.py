@@ -8,6 +8,10 @@ from google.genai import types
 from agenteval.agent.prompts import SYSTEM_INSTRUCTION, build_tool_declarations
 from agenteval.agent.schemas import AgentRunResult, ToolCallRecord
 from agenteval.config import get_settings
+from agenteval.observability.events import EventType
+from agenteval.observability.timing import elapsed_ms, now_ns
+from agenteval.observability.traces import ExecutionTrace
+from agenteval.tools.common import error_result
 from agenteval.tools.registry import dispatch_tool
 
 
@@ -44,10 +48,14 @@ class GeminiAgent:
     def run(self, user_input: str) -> AgentRunResult:
         """Run the agent until a final answer or the step limit is reached."""
 
+        trace = ExecutionTrace(user_input=user_input, model=self.model)
+
         if not user_input.strip():
+            trace.finish("invalid_input")
             return AgentRunResult(
                 final_answer="",
                 error="User input must be a non-empty string.",
+                trace=trace,
             )
 
         contents: list[Any] = [user_input]
@@ -55,6 +63,12 @@ class GeminiAgent:
         token_usage: dict[str, int] = {}
 
         for step in range(self.max_steps):
+            model_call_number = step + 1
+            trace.add_event(
+                EventType.MODEL_REQUEST_STARTED,
+                model_call=model_call_number,
+            )
+            model_started_ns = now_ns()
             try:
                 response = self.model_client.generate_content(
                     model=self.model,
@@ -62,22 +76,44 @@ class GeminiAgent:
                     config=self._tool_config,
                 )
             except Exception as exc:
+                request_latency_ms = elapsed_ms(model_started_ns)
+                trace.add_event(
+                    EventType.MODEL_REQUEST_FAILED,
+                    model_call=model_call_number,
+                    latency_ms=request_latency_ms,
+                    error=str(exc),
+                )
+                trace.finish("model_error", error=str(exc))
                 return AgentRunResult(
                     final_answer="",
                     tool_calls=tool_calls,
-                    model_calls=step + 1,
+                    model_calls=model_call_number,
                     token_usage=token_usage,
                     error=f"Model request failed: {exc}",
+                    trace=trace,
                 )
 
             self._add_usage(token_usage, response)
+            trace.token_usage = dict(token_usage)
             function_calls = getattr(response, "function_calls", None) or []
+            request_latency_ms = elapsed_ms(model_started_ns)
+            trace.add_event(
+                EventType.MODEL_RESPONSE_RECEIVED,
+                model_call=model_call_number,
+                latency_ms=request_latency_ms,
+                function_call_count=len(function_calls),
+                token_usage=dict(token_usage),
+            )
             if not function_calls:
+                final_answer = getattr(response, "text", "") or ""
+                trace.token_usage = dict(token_usage)
+                trace.finish("completed", final_answer_length=len(final_answer))
                 return AgentRunResult(
-                    final_answer=getattr(response, "text", "") or "",
+                    final_answer=final_answer,
                     tool_calls=tool_calls,
-                    model_calls=step + 1,
+                    model_calls=model_call_number,
                     token_usage=token_usage,
+                    trace=trace,
                 )
 
             assistant_content = self._assistant_content(response)
@@ -88,7 +124,27 @@ class GeminiAgent:
             for function_call in function_calls:
                 name = getattr(function_call, "name", None) or ""
                 arguments = dict(getattr(function_call, "args", None) or {})
-                result = dispatch_tool(self.connection, name, arguments)
+                trace.add_event(
+                    EventType.TOOL_CALL_REQUESTED,
+                    tool_name=name,
+                    arguments=arguments,
+                )
+                trace.add_event(
+                    EventType.TOOL_EXECUTION_STARTED,
+                    tool_name=name,
+                )
+                tool_started_ns = now_ns()
+                try:
+                    result = dispatch_tool(self.connection, name, arguments)
+                except Exception as exc:
+                    result = error_result("TOOL_EXECUTION_ERROR", str(exc))
+                trace.add_event(
+                    EventType.TOOL_EXECUTION_FINISHED,
+                    tool_name=name,
+                    latency_ms=elapsed_ms(tool_started_ns),
+                    success=result.get("success", False),
+                    error_code=result.get("error_code"),
+                )
                 tool_calls.append(
                     ToolCallRecord(
                         name=name,
@@ -111,7 +167,14 @@ class GeminiAgent:
             model_calls=self.max_steps,
             token_usage=token_usage,
             error=f"Maximum agent steps exceeded ({self.max_steps}).",
+            trace=self._finish_max_steps_trace(trace),
         )
+
+    @staticmethod
+    def _finish_max_steps_trace(trace: ExecutionTrace) -> ExecutionTrace:
+        trace.token_usage = dict(trace.token_usage)
+        trace.finish("max_steps_exceeded")
+        return trace
 
     @staticmethod
     def _assistant_content(response: Any) -> types.Content | None:

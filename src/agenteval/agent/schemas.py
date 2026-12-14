@@ -3,6 +3,7 @@
 from dataclasses import dataclass, field
 from typing import Any
 
+from agenteval.observability.traces import ExecutionTrace
 from agenteval.tools.common import ToolResult
 
 
@@ -24,4 +25,5 @@ class AgentRunResult:
     model_calls: int = 0
     token_usage: dict[str, int] = field(default_factory=dict)
     error: str | None = None
+    trace: ExecutionTrace | None = None
 
