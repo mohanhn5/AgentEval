@@ -159,7 +159,8 @@ class GeminiAgent:
                     )
                 )
 
-            contents.append(types.Content(role="tool", parts=tool_parts))
+            # Gemini expects function responses in a user content turn.
+            contents.append(types.Content(role="user", parts=tool_parts))
 
         return AgentRunResult(
             final_answer="",

@@ -76,6 +76,11 @@ def test_agent_executes_tool_then_returns_final_answer() -> None:
     assert result.tool_calls[0].name == "get_order_status"
     assert result.tool_calls[0].result["status"] == "processing"
     assert len(client.requests) == 2
+    tool_response_content = client.requests[1]["contents"][-1]
+    assert tool_response_content.role == "user"
+    assert tool_response_content.parts[0].function_response.name == (
+        "get_order_status"
+    )
 
 
 def test_agent_applies_cancel_tool_and_preserves_database_result() -> None:

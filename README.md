@@ -65,6 +65,13 @@ lifecycle events, model requests and responses, selected tools, tool latency,
 total latency, errors, and token usage. The trace can be converted to
 JSON-friendly data for the future evaluation dashboard.
 
+## Phase 6: deterministic evaluation metrics
+
+Phase 6 compares an agent result with an `EvaluationCase` and produces
+explainable scores for task completion, tool selection, tool arguments, final
+answer facts, execution trajectory, and database state changes. These metrics
+are deterministic and do not call an LLM judge; DeepEval is introduced later.
+
 Run the agent from Python only after setting `GEMINI_API_KEY` in `.env`:
 
 ```python
