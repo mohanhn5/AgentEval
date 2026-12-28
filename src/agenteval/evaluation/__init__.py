@@ -5,6 +5,11 @@ from agenteval.evaluation.cases import (
     DatabaseExpectation,
     EvaluationCase,
 )
+from agenteval.evaluation.deepeval_adapter import (
+    build_deepeval_metrics,
+    build_deepeval_test_case,
+    run_deepeval,
+)
 from agenteval.evaluation.metrics import EvaluationReport, evaluate_case
 
 __all__ = [
@@ -13,5 +18,8 @@ __all__ = [
     "EvaluationCase",
     "EvaluationReport",
     "evaluate_case",
+    "build_deepeval_metrics",
+    "build_deepeval_test_case",
+    "run_deepeval",
 ]
 
