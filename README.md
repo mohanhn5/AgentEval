@@ -100,7 +100,18 @@ src/agenteval/
 tests/unit/         Unit tests for each implemented phase
 ```
 
-## Next phases
+## Phase 8: Streamlit dashboard
 
-8. Streamlit evaluation dashboard
+Run the interactive dashboard:
+
+```powershell
+uv run streamlit run src/agenteval/dashboard.py
+```
+
+Choose an evaluation case and click **Run evaluation**. The dashboard displays
+the final answer, selected tools, deterministic metric scores, latency, token
+usage, and the complete execution trace.
+
+## Next phase
+
 9. Reliability and regression improvements

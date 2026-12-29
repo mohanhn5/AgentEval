@@ -52,6 +52,6 @@ strict = true
 mypy_path = "src"
 
 [[tool.mypy.overrides]]
-module = ["deepeval.*", "google.*", "numpy.*"]
+module = ["deepeval.*", "google.*", "numpy.*", "streamlit.*"]
 follow_imports = "skip"
 
