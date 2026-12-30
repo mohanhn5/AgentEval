@@ -2,7 +2,7 @@
 
 from agenteval.agent.schemas import AgentRunResult, ToolCallRecord
 from agenteval.evaluation.cases import DatabaseExpectation, EvaluationCase
-from agenteval.evaluation.metrics import evaluate_case
+from agenteval.evaluation.metrics import evaluate_case, final_answer_correctness
 
 
 def test_evaluate_successful_read_only_case() -> None:
@@ -100,4 +100,20 @@ def test_evaluate_case_explains_wrong_tool_and_missing_fact() -> None:
     assert report.scores[1].score == 0.0
     assert report.scores[2].score == 0.0
     assert "Missing facts" in report.scores[3].explanation
+
+
+def test_final_answer_accepts_currency_formatting() -> None:
+    result = AgentRunResult(
+        final_answer=(
+            "Laptop Pro 14 costs $1,299.99 and has 7 units available."
+        )
+    )
+
+    score = final_answer_correctness(
+        ("Laptop Pro 14", "1299.99", "available"),
+        result,
+    )
+
+    assert score.passed is True
+    assert score.score == 1.0
 

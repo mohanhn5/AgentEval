@@ -1,6 +1,7 @@
 """Gemini tool-calling loop for the e-commerce agent."""
 
 import sqlite3
+from time import sleep
 from typing import Any, Protocol
 
 from google.genai import types
@@ -31,13 +32,28 @@ class GeminiAgent:
         model_client: ModelClient,
         model: str | None = None,
         max_steps: int = 8,
+        max_retries: int | None = None,
+        retry_base_delay: float | None = None,
     ) -> None:
         if max_steps < 1:
             raise ValueError("max_steps must be at least 1.")
         self.connection = connection
         self.model_client = model_client
-        self.model = model or get_settings().gemini_model
+        settings = get_settings()
+        self.model = model or settings.gemini_model
         self.max_steps = max_steps
+        self.max_retries = (
+            settings.gemini_max_retries if max_retries is None else max_retries
+        )
+        self.retry_base_delay = (
+            settings.gemini_retry_base_delay
+            if retry_base_delay is None
+            else retry_base_delay
+        )
+        if self.max_retries < 0:
+            raise ValueError("max_retries cannot be negative.")
+        if self.retry_base_delay <= 0:
+            raise ValueError("retry_base_delay must be positive.")
         self._tool_config = types.GenerateContentConfig(
             system_instruction=SYSTEM_INSTRUCTION,
             tools=[
@@ -62,36 +78,57 @@ class GeminiAgent:
         tool_calls: list[ToolCallRecord] = []
         token_usage: dict[str, int] = {}
 
+        model_call_number = 0
         for step in range(self.max_steps):
-            model_call_number = step + 1
-            trace.add_event(
-                EventType.MODEL_REQUEST_STARTED,
-                model_call=model_call_number,
-            )
-            model_started_ns = now_ns()
-            try:
-                response = self.model_client.generate_content(
-                    model=self.model,
-                    contents=contents,
-                    config=self._tool_config,
-                )
-            except Exception as exc:
-                request_latency_ms = elapsed_ms(model_started_ns)
+            response = None
+            for attempt in range(self.max_retries + 1):
+                model_call_number += 1
                 trace.add_event(
-                    EventType.MODEL_REQUEST_FAILED,
+                    EventType.MODEL_REQUEST_STARTED,
                     model_call=model_call_number,
-                    latency_ms=request_latency_ms,
-                    error=str(exc),
+                    step=step + 1,
+                    attempt=attempt + 1,
                 )
-                trace.finish("model_error", error=str(exc))
-                return AgentRunResult(
-                    final_answer="",
-                    tool_calls=tool_calls,
-                    model_calls=model_call_number,
-                    token_usage=token_usage,
-                    error=f"Model request failed: {exc}",
-                    trace=trace,
-                )
+                model_started_ns = now_ns()
+                try:
+                    response = self.model_client.generate_content(
+                        model=self.model,
+                        contents=contents,
+                        config=self._tool_config,
+                    )
+                    break
+                except Exception as exc:
+                    request_latency_ms = elapsed_ms(model_started_ns)
+                    trace.add_event(
+                        EventType.MODEL_REQUEST_FAILED,
+                        model_call=model_call_number,
+                        step=step + 1,
+                        attempt=attempt + 1,
+                        latency_ms=request_latency_ms,
+                        error=str(exc),
+                    )
+                    if not self._should_retry(exc) or attempt >= self.max_retries:
+                        trace.finish("model_error", error=str(exc))
+                        return AgentRunResult(
+                            final_answer="",
+                            tool_calls=tool_calls,
+                            model_calls=model_call_number,
+                            token_usage=token_usage,
+                            error=f"Model request failed: {exc}",
+                            trace=trace,
+                        )
+                    delay = self.retry_base_delay * (2**attempt)
+                    trace.add_event(
+                        EventType.MODEL_RETRY_SCHEDULED,
+                        model_call=model_call_number,
+                        step=step + 1,
+                        attempt=attempt + 1,
+                        delay_seconds=delay,
+                    )
+                    sleep(delay)
+
+            if response is None:
+                raise RuntimeError("Model request loop ended without a response.")
 
             self._add_usage(token_usage, response)
             trace.token_usage = dict(token_usage)
@@ -176,6 +213,23 @@ class GeminiAgent:
         trace.token_usage = dict(trace.token_usage)
         trace.finish("max_steps_exceeded")
         return trace
+
+    @staticmethod
+    def _should_retry(error: Exception) -> bool:
+        """Return whether an error likely represents temporary unavailability."""
+
+        message = str(error).casefold()
+        retryable_markers = (
+            "429",
+            "500",
+            "503",
+            "resource_exhausted",
+            "unavailable",
+            "timeout",
+            "timed out",
+            "deadline exceeded",
+        )
+        return any(marker in message for marker in retryable_markers)
 
     @staticmethod
     def _assistant_content(response: Any) -> types.Content | None:

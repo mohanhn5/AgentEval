@@ -13,6 +13,7 @@ class EventType(StrEnum):
     MODEL_REQUEST_STARTED = "model_request_started"
     MODEL_RESPONSE_RECEIVED = "model_response_received"
     MODEL_REQUEST_FAILED = "model_request_failed"
+    MODEL_RETRY_SCHEDULED = "model_retry_scheduled"
     TOOL_CALL_REQUESTED = "tool_call_requested"
     TOOL_EXECUTION_STARTED = "tool_execution_started"
     TOOL_EXECUTION_FINISHED = "tool_execution_finished"

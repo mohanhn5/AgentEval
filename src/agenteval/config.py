@@ -24,6 +24,8 @@ class Settings(BaseSettings):
         extra="ignore",
     )
     gemini_model: str = DEFAULT_GEMINI_MODEL
+    gemini_max_retries: int = Field(default=2, ge=0, le=5)
+    gemini_retry_base_delay: float = Field(default=1.0, gt=0, le=30)
 
     gemini_api_key: str = Field(
         default="",

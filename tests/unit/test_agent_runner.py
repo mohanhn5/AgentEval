@@ -18,7 +18,10 @@ class FakeModelClient:
 
     def generate_content(self, **kwargs: Any) -> Any:
         self.requests.append(kwargs)
-        return self.responses.pop(0)
+        response = self.responses.pop(0)
+        if isinstance(response, Exception):
+            raise response
+        return response
 
 
 def create_seeded_connection():
@@ -126,4 +129,41 @@ def test_agent_rejects_empty_user_input_without_calling_model() -> None:
 
     assert result.error == "User input must be a non-empty string."
     assert client.requests == []
+
+
+def test_agent_retries_temporary_model_error(monkeypatch) -> None:
+    client = FakeModelClient(
+        [RuntimeError("503 UNAVAILABLE"), final_response("Recovered.")]
+    )
+    monkeypatch.setattr("agenteval.agent.runner.sleep", lambda _: None)
+    agent = GeminiAgent(
+        create_seeded_connection(),
+        client,
+        max_retries=1,
+        retry_base_delay=0.01,
+    )
+
+    result = agent.run("What is the status of order ORD-1002?")
+
+    assert result.error is None
+    assert result.final_answer == "Recovered."
+    assert result.model_calls == 2
+    assert result.trace is not None
+    assert any(
+        event.event_type.value == "model_retry_scheduled"
+        for event in result.trace.events
+    )
+
+
+def test_agent_does_not_retry_permanent_model_error(monkeypatch) -> None:
+    client = FakeModelClient([RuntimeError("404 NOT_FOUND")])
+    monkeypatch.setattr("agenteval.agent.runner.sleep", lambda _: None)
+    agent = GeminiAgent(create_seeded_connection(), client, max_retries=2)
+
+    result = agent.run("What is the status of order ORD-1002?")
+
+    assert result.error is not None
+    assert "404 NOT_FOUND" in result.error
+    assert result.model_calls == 1
+    assert len(client.requests) == 1
 

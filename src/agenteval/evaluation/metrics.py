@@ -1,5 +1,6 @@
 """Explainable deterministic metrics for agent runs."""
 
+import re
 from dataclasses import dataclass
 from typing import Any
 
@@ -97,8 +98,12 @@ def final_answer_correctness(
 ) -> MetricScore:
     """Score whether every required fact appears in the final answer."""
 
-    answer = result.final_answer.casefold()
-    missing = tuple(fact for fact in expected_facts if fact.casefold() not in answer)
+    answer = _normalize_fact(result.final_answer)
+    missing = tuple(
+        fact
+        for fact in expected_facts
+        if _normalize_fact(fact) not in answer
+    )
     passed = not missing and result.error is None
     score = 1.0 if passed else (len(expected_facts) - len(missing)) / max(
         len(expected_facts), 1
@@ -113,6 +118,12 @@ def final_answer_correctness(
             else f"Missing facts: {missing}; error: {result.error}."
         ),
     )
+
+
+def _normalize_fact(value: str) -> str:
+    """Normalize harmless display formatting before comparing answer facts."""
+
+    return re.sub(r"[\s,$€£]", "", value.casefold())
 
 
 def execution_trajectory(

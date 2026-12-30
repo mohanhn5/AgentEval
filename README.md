@@ -112,6 +112,28 @@ Choose an evaluation case and click **Run evaluation**. The dashboard displays
 the final answer, selected tools, deterministic metric scores, latency, token
 usage, and the complete execution trace.
 
-## Next phase
+## Phase 9: reliability and regression improvements
 
-9. Reliability and regression improvements
+Gemini can temporarily return `429`, `500`, or `503` errors when quota or
+capacity is unavailable. The agent now retries those temporary failures with
+bounded exponential backoff and records each retry in the execution trace.
+Permanent errors such as `404 NOT_FOUND` are returned immediately.
+
+Configure the behavior in `.env` if needed:
+
+```text
+AGENTEVAL_GEMINI_MAX_RETRIES=2
+AGENTEVAL_GEMINI_RETRY_BASE_DELAY=1.0
+```
+
+Run the regression checks:
+
+```powershell
+uv run pytest
+uv run ruff check .
+uv run mypy src
+```
+
+Retries improve resilience to temporary model demand, but they cannot fix an
+invalid model name, disabled API access, exhausted quota, or a persistent
+service outage.
